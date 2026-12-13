@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "MorningDashboardBot"
+version = "1.0.0"
+description = "Automated Morning Dashboard Telegram Bot for Norwood MA weather and global financial markets"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Ajit" }]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
