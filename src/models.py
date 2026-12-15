@@ -21,6 +21,20 @@ class WeatherData(BaseModel):
     )
 
 
+class MarketDefinition(BaseModel):
+    """Configuration model for a tracked market ticker or asset."""
+
+    name: str = Field(..., description="Display name, e.g. Nifty 50")
+    symbol: str = Field(..., description="Yahoo Finance ticker symbol, e.g. ^NSEI")
+    flag: str = Field(default="", description="Emoji icon or flag, e.g. 🇮🇳")
+    decimals: int = Field(default=0, description="Decimal places for value display")
+    show_raw_int: bool = Field(
+        default=False, description="Whether to format as rounded integer with commas"
+    )
+    prefix: str = Field(default="", description="Currency or value prefix, e.g. $")
+    unit: str = Field(default="", description="Unit suffix, e.g. /oz")
+
+
 class MarketItem(BaseModel):
     """Individual market or asset data item."""
 

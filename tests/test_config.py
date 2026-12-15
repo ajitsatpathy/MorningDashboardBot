@@ -61,3 +61,17 @@ def test_setup_logging(tmp_path):
     assert log_file.exists()
     content = log_file.read_text(encoding="utf-8")
     assert "Hello logger" in content
+
+
+def test_settings_tickers_file(monkeypatch, tmp_path):
+    """Test default and custom tickers_file configuration."""
+    from src.config import DEFAULT_TICKERS_FILE
+
+    default_settings = Settings()
+    assert default_settings.tickers_file == DEFAULT_TICKERS_FILE
+
+    custom_path = tmp_path / "custom_tickers.json"
+    monkeypatch.setenv("TICKERS_FILE", str(custom_path))
+    custom_settings = Settings()
+    assert custom_settings.tickers_file == custom_path
+

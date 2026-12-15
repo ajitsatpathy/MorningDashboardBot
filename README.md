@@ -50,6 +50,7 @@ $3,450/oz (+0.3%)
   - 🇺🇸 **Nasdaq Composite** (`^IXIC`)
   - 💵 **USD / INR** (`INR=X`)
   - 🥇 **Gold (COMEX)** (`GC=F`)
+  - 🥈 **Silver (COMEX)** (`SI=F`)
 - **Fault-Tolerant & Resilient**:
   - Isolated asset fetching: An outage in one ticker never blocks the rest of the dashboard.
   - Graceful degradation: Shows `Data unavailable` for individual assets if external APIs fail.
@@ -91,6 +92,7 @@ MorningDashboardBot/
 │   └── test_main.py          # CLI flags and entrypoint tests
 │
 ├── .env.example              # Template for environment configuration
+├── tickers.json              # Market ticker definitions (Nifty, Sensex, etc.)
 ├── pyproject.toml            # Project metadata and test configuration
 ├── requirements.txt          # Python library dependencies
 └── README.md                 # Documentation and deployment guide
@@ -164,6 +166,45 @@ SCHEDULE_HOUR=6
 SCHEDULE_MINUTE=30
 SCHEDULE_TIMEZONE=America/New_York
 ```
+
+### 4. Configure Market Tickers (`tickers.json`)
+
+All tracked market assets (e.g., Nifty 50, Sensex, Nasdaq, USD/INR, Gold) are maintained in a dedicated `tickers.json` file at the root of the project rather than in Python code. You can easily add, edit, reorder, or remove tickers:
+
+```json
+[
+  {
+    "name": "Nifty 50",
+    "symbol": "^NSEI",
+    "flag": "🇮🇳",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Sensex",
+    "symbol": "^BSESN",
+    "flag": "🇮🇳",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  }
+]
+```
+
+Field reference:
+- `name` *(required)*: Display title on the Telegram dashboard (e.g. `Nifty 50`, `Sensex`).
+- `symbol` *(required)*: Yahoo Finance ticker symbol (e.g. `^NSEI`, `^BSESN`, `^IXIC`, `GC=F`).
+- `flag` *(optional)*: Emoji indicator (e.g. `🇮🇳`, `🇺🇸`, `💵`, `🥇`).
+- `decimals` *(optional, default 0)*: Decimal places displayed for price values.
+- `show_raw_int` *(optional, default false)*: When `true`, formats price as comma-separated integer (e.g. `24,850`).
+- `prefix` *(optional)*: Prefix added to formatted value (e.g. `$`).
+- `unit` *(optional)*: Suffix added to formatted value (e.g. `/oz`).
+
+You can also point to a custom ticker configuration file using the `TICKERS_FILE` environment variable in `.env`.
+
 
 ---
 

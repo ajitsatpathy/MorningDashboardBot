@@ -7,18 +7,20 @@ one data source never prevents other market assets from displaying.
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 import time
 from typing import Any, Optional
 import yfinance as yf
 
-from src.config import Settings, get_settings
-from src.models import MarketItem
+from src.config import DEFAULT_TICKERS_FILE, Settings, get_settings
+from src.models import MarketDefinition, MarketItem
 
 logger = logging.getLogger(__name__)
 
-# Default definitions of tracked assets
-DEFAULT_MARKET_DEFINITIONS: list[dict[str, Any]] = [
+# Fallback definitions in case the external configuration file is missing or invalid
+FALLBACK_MARKET_DEFINITIONS: list[dict[str, Any]] = [
     {
         "name": "Nifty 50",
         "symbol": "^NSEI",
@@ -38,8 +40,35 @@ DEFAULT_MARKET_DEFINITIONS: list[dict[str, Any]] = [
         "unit": "",
     },
     {
+        "name": "S&P 500",
+        "symbol": "^GSPC",
+        "flag": "🇺🇸",
+        "decimals": 0,
+        "show_raw_int": True,
+        "prefix": "",
+        "unit": "",
+    },
+    {
+        "name": "Dow Jones",
+        "symbol": "^DJI",
+        "flag": "🇺🇸",
+        "decimals": 0,
+        "show_raw_int": True,
+        "prefix": "",
+        "unit": "",
+    },
+    {
         "name": "Nasdaq",
         "symbol": "^IXIC",
+        "flag": "🇺🇸",
+        "decimals": 0,
+        "show_raw_int": True,
+        "prefix": "",
+        "unit": "",
+    },
+    {
+        "name": "Russell 3000",
+        "symbol": "^RUT",
         "flag": "🇺🇸",
         "decimals": 0,
         "show_raw_int": True,
@@ -64,7 +93,76 @@ DEFAULT_MARKET_DEFINITIONS: list[dict[str, Any]] = [
         "prefix": "$",
         "unit": "/oz",
     },
+    {
+        "name": "Silver",
+        "symbol": "SI=F",
+        "flag": "🥈",
+        "decimals": 2,
+        "show_raw_int": False,
+        "prefix": "$",
+        "unit": "/oz",
+    },
 ]
+
+
+def load_market_definitions(
+    file_path: Optional[Path | str] = None,
+) -> list[dict[str, Any]]:
+    """Load and validate market ticker definitions from an external JSON file.
+
+    If file_path is omitted, loads from DEFAULT_TICKERS_FILE (tickers.json).
+    Validates entries against MarketDefinition. Falls back to
+    FALLBACK_MARKET_DEFINITIONS if the file cannot be found or read.
+    """
+    target = Path(file_path) if file_path else DEFAULT_TICKERS_FILE
+    if not target.exists():
+        logger.warning(
+            f"Tickers configuration file not found at '{target}'. Falling back to default definitions."
+        )
+        return [dict(item) for item in FALLBACK_MARKET_DEFINITIONS]
+
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            raw_data = json.load(f)
+
+        if not isinstance(raw_data, list):
+            logger.error(
+                f"Tickers file '{target}' must contain a JSON array of objects. Falling back to default definitions."
+            )
+            return [dict(item) for item in FALLBACK_MARKET_DEFINITIONS]
+
+        validated: list[dict[str, Any]] = []
+        for idx, item in enumerate(raw_data):
+            if not isinstance(item, dict):
+                logger.warning(
+                    f"Skipping invalid ticker entry at index {idx} in '{target}': expected JSON object."
+                )
+                continue
+            try:
+                definition = MarketDefinition(**item)
+                validated.append(definition.model_dump())
+            except Exception as val_err:
+                logger.warning(
+                    f"Skipping invalid ticker entry at index {idx} ({item.get('name', 'unknown')}): {val_err}"
+                )
+
+        if not validated:
+            logger.warning(
+                f"No valid tickers parsed from '{target}'. Falling back to default definitions."
+            )
+            return [dict(item) for item in FALLBACK_MARKET_DEFINITIONS]
+
+        logger.info(f"Loaded {len(validated)} ticker definition(s) from '{target}'.")
+        return validated
+    except Exception as err:
+        logger.error(
+            f"Failed to read tickers configuration file '{target}': {err}. Falling back to default definitions."
+        )
+        return [dict(item) for item in FALLBACK_MARKET_DEFINITIONS]
+
+
+# Default definitions loaded from external tickers file (with fallback)
+DEFAULT_MARKET_DEFINITIONS: list[dict[str, Any]] = load_market_definitions()
 
 
 class MarketService:
@@ -74,13 +172,15 @@ class MarketService:
         self,
         settings: Optional[Settings] = None,
         market_definitions: Optional[list[dict[str, Any]]] = None,
+        tickers_file: Optional[Path | str] = None,
     ):
         self.settings = settings or get_settings()
-        self.market_definitions = (
-            market_definitions
-            if market_definitions is not None
-            else DEFAULT_MARKET_DEFINITIONS
-        )
+        if market_definitions is not None:
+            self.market_definitions = market_definitions
+        elif tickers_file is not None:
+            self.market_definitions = load_market_definitions(tickers_file)
+        else:
+            self.market_definitions = load_market_definitions(self.settings.tickers_file)
 
     def fetch_all_markets(self) -> list[MarketItem]:
         """Fetch all configured market assets.
@@ -101,10 +201,11 @@ class MarketService:
         )
         return results
 
-    def fetch_single_market(self, item_def: dict[str, Any]) -> MarketItem:
+    def fetch_single_market(self, item_def: dict[str, Any] | MarketDefinition) -> MarketItem:
         """Fetch a single market asset with retry logic and error isolation."""
-        name = item_def["name"]
-        symbol = item_def["symbol"]
+        data = item_def.model_dump() if isinstance(item_def, MarketDefinition) else item_def
+        name = data["name"]
+        symbol = data["symbol"]
         retries = self.settings.max_retries
         backoff = self.settings.retry_backoff_sec
 
@@ -117,14 +218,14 @@ class MarketService:
                 item = MarketItem(
                     name=name,
                     symbol=symbol,
-                    flag=item_def.get("flag", ""),
+                    flag=data.get("flag", ""),
                     current=curr,
                     change=chg,
                     percent_change=pct,
-                    prefix=item_def.get("prefix", ""),
-                    unit=item_def.get("unit", ""),
-                    decimals=item_def.get("decimals", 0),
-                    show_raw_int=item_def.get("show_raw_int", False),
+                    prefix=data.get("prefix", ""),
+                    unit=data.get("unit", ""),
+                    decimals=data.get("decimals", 0),
+                    show_raw_int=data.get("show_raw_int", False),
                     error=None,
                 )
                 logger.info(
@@ -146,14 +247,14 @@ class MarketService:
         return MarketItem(
             name=name,
             symbol=symbol,
-            flag=item_def.get("flag", ""),
+            flag=data.get("flag", ""),
             current=None,
             change=None,
             percent_change=None,
-            prefix=item_def.get("prefix", ""),
-            unit=item_def.get("unit", ""),
-            decimals=item_def.get("decimals", 0),
-            show_raw_int=item_def.get("show_raw_int", False),
+            prefix=data.get("prefix", ""),
+            unit=data.get("unit", ""),
+            decimals=data.get("decimals", 0),
+            show_raw_int=data.get("show_raw_int", False),
             error=str(last_error) if last_error else "Data unavailable",
         )
 

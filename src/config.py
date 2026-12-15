@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
 # Re-export models for convenience
-from src.models import DashboardReport, MarketItem, WeatherData
+from src.models import DashboardReport, MarketDefinition, MarketItem, WeatherData
 
 # Load environment variables from .env file if present
 load_dotenv()
@@ -19,10 +19,17 @@ load_dotenv()
 # Root directory of the project
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_LOG_FILE = BASE_DIR / "logs" / "dashboard.log"
+DEFAULT_TICKERS_FILE = BASE_DIR / "tickers.json"
 
 
 class Settings(BaseModel):
     """Application settings loaded from environment variables."""
+
+    # Tickers configuration
+    tickers_file: Path = Field(
+        default_factory=lambda: Path(os.getenv("TICKERS_FILE", str(DEFAULT_TICKERS_FILE))),
+        description="Path to tickers configuration JSON file",
+    )
 
     # Telegram configuration
     telegram_bot_token: str = Field(
