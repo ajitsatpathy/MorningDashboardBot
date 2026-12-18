@@ -51,6 +51,10 @@ class TelegramService:
     ) -> bool:
         """Asynchronously send message to configured Telegram chat with resilience."""
         chat_id = self.settings.telegram_chat_id
+        # Normalize channel username if missing '@' prefix (non-numeric and not starting with '@' or '-')
+        if chat_id and not chat_id.startswith(("@", "-")) and not chat_id.lstrip("+").isdigit():
+            chat_id = f"@{chat_id}"
+
         retries = self.settings.max_retries
         backoff = self.settings.retry_backoff_sec
 

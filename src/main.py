@@ -18,11 +18,77 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from src.config import get_settings, setup_logging
+from src.config import (
+    find_available_env_files,
+    get_settings,
+    resolve_env_file,
+    set_active_env_in_config,
+    setup_logging,
+)
 from src.scheduler import DashboardScheduler, execute_dashboard_job
 from src.telegram_service import TelegramService
 
 logger = logging.getLogger(__name__)
+
+
+def prompt_choose_env(base_dir: Optional[Path] = None) -> Path:
+    """Interactively prompt user to choose from available .env files."""
+    env_files = find_available_env_files(base_dir)
+    if not env_files:
+        raise FileNotFoundError(
+            "No environment configuration files (.env, .env.dev, etc.) found in project root."
+        )
+
+    if len(env_files) == 1:
+        print(f"Only one environment file found: {env_files[0].name}. Using it.")
+        return env_files[0]
+
+    print("\n" + "=" * 50)
+    print("Available Environment Files:")
+    print("=" * 50)
+    default_idx = 1
+    for idx, f in enumerate(env_files, start=1):
+        label = f.name
+        if f.name == ".env":
+            label += " (Production / Default)"
+            default_idx = idx
+        elif f.name in (".env.dev", ".env.development"):
+            label += " (Development)"
+        elif f.name in (".env.prod", ".env.production"):
+            label += " (Production)"
+        elif f.name in (".env.local", ".env.dev.local"):
+            label += " (Local Overrides)"
+        print(f"  [{idx}] {label}")
+    print("=" * 50)
+
+    while True:
+        try:
+            prompt_str = f"Select an environment [1-{len(env_files)}] (default: {default_idx} [{env_files[default_idx - 1].name}]): "
+            user_input = input(prompt_str).strip()
+            if not user_input:
+                chosen = env_files[default_idx - 1]
+                print(f"Selected: {chosen.name}")
+                return chosen
+
+            if user_input.isdigit():
+                idx = int(user_input)
+                if 1 <= idx <= len(env_files):
+                    chosen = env_files[idx - 1]
+                    print(f"Selected: {chosen.name}")
+                    return chosen
+
+            # Allow selecting by name directly (e.g. 'dev', '.env.dev', 'prod')
+            for f in env_files:
+                clean_name = f.name.lstrip(".")
+                shorthand = clean_name.replace("env.", "")
+                if user_input.lower() in (f.name.lower(), clean_name.lower(), shorthand.lower()):
+                    print(f"Selected: {f.name}")
+                    return f
+
+            print(f"Invalid choice '{user_input}'. Please enter a number between 1 and {len(env_files)}.")
+        except (KeyboardInterrupt, EOFError):
+            print("\nSelection cancelled. Falling back to default.")
+            return env_files[default_idx - 1]
 
 
 def parse_arguments(args: Optional[list[str]] = None) -> argparse.Namespace:
@@ -51,13 +117,80 @@ def parse_arguments(args: Optional[list[str]] = None) -> argparse.Namespace:
         action="store_true",
         help="Test connection and credentials for configured Telegram bot.",
     )
+
+    # Environment file selection options
+    env_group = parser.add_argument_group("Environment Options")
+    env_group.add_argument(
+        "-e",
+        "--env-file",
+        dest="env_file",
+        type=str,
+        default=None,
+        help="Path to specific environment file (e.g. .env.dev, .env.prod, .env).",
+    )
+    env_group.add_argument(
+        "--env",
+        dest="env_name",
+        type=str,
+        default=None,
+        help="Environment shorthand name (e.g. 'dev' for .env.dev, 'prod' for .env or .env.prod).",
+    )
+    env_group.add_argument(
+        "--choose-env",
+        "--select-env",
+        dest="choose_env",
+        action="store_true",
+        help="Interactively select from available .env files found in project root.",
+    )
+    env_group.add_argument(
+        "--set-env",
+        dest="set_env",
+        type=str,
+        default=None,
+        help="Update the active environment in app_config.json (e.g. --set-env dev or --set-env prod).",
+    )
+
     return parser.parse_args(args)
 
 
 def run_bot(cli_args: Optional[list[str]] = None) -> int:
     """Main execution orchestrator."""
     args = parse_arguments(cli_args)
-    settings = get_settings()
+
+    # 0. Handle setting active environment in app_config.json
+    if args.set_env:
+        try:
+            resolved = resolve_env_file(env_name=args.set_env)
+            set_active_env_in_config(args.set_env)
+            target_name = resolved.name if resolved else ".env"
+            print(f"Updated active environment to '{args.set_env}' in app_config.json (resolves to: {target_name}).")
+            return 0
+        except FileNotFoundError as err:
+            print(f"Error: Cannot set active environment to '{args.set_env}': {err}", file=sys.stderr)
+            return 1
+
+    # Determine target environment file
+    target_env_file: Optional[Path | str] = None
+    if args.choose_env:
+        try:
+            target_env_file = prompt_choose_env()
+        except FileNotFoundError as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+    elif args.env_file:
+        target_env_file = args.env_file
+    elif args.env_name:
+        try:
+            target_env_file = resolve_env_file(env_name=args.env_name)
+        except FileNotFoundError as err:
+            print(f"Error: {err}", file=sys.stderr)
+            return 1
+
+    try:
+        settings = get_settings(env_file=target_env_file, reload=bool(target_env_file))
+    except FileNotFoundError as err:
+        print(f"Configuration Error: {err}", file=sys.stderr)
+        return 1
 
     # Initialize logging
     app_logger = setup_logging(
@@ -65,11 +198,12 @@ def run_bot(cli_args: Optional[list[str]] = None) -> int:
         log_level=settings.log_level,
     )
 
-    app_logger.info("Bot startup: MorningDashboardBot initializing...")
+    env_display = settings.loaded_env_file.name if settings.loaded_env_file else "system environment"
+    app_logger.info(f"Bot startup: MorningDashboardBot initializing (Environment: {env_display})...")
     hour = int(settings.schedule_hour) if isinstance(settings.schedule_hour, (int, float, str)) else 6
     minute = int(settings.schedule_minute) if isinstance(settings.schedule_minute, (int, float, str)) else 30
     app_logger.info(
-        f"Configuration: Schedule={hour:02d}:{minute:02d} "
+        f"Configuration: Environment='{env_display}', Schedule={hour:02d}:{minute:02d} "
         f"{settings.schedule_timezone}, Location='{settings.weather_location}', "
         f"LogFile='{settings.log_file}'"
     )

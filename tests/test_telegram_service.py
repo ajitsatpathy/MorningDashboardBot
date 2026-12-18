@@ -109,3 +109,34 @@ def test_send_message_missing_credentials():
     service = TelegramService(settings=settings)
     success = service.send_message("Should fail gracefully")
     assert success is False
+
+
+@pytest.mark.parametrize(
+    "configured_chat_id, expected_chat_id",
+    [
+        ("@MorningAlerts", "@MorningAlerts"),
+        ("MorningAlerts", "@MorningAlerts"),
+        ("-1001234567890", "-1001234567890"),
+        ("987654321", "987654321"),
+    ],
+)
+def test_send_message_channel_id_normalization(configured_chat_id, expected_chat_id):
+    """Test channel usernames are normalized with '@' while numeric/group IDs remain intact."""
+    settings = Settings(
+        telegram_bot_token="123456:FAKE_TOKEN",
+        telegram_chat_id=configured_chat_id,
+        max_retries=1,
+    )
+    mock_bot = MagicMock()
+    mock_bot.send_message = AsyncMock(return_value=True)
+
+    service = TelegramService(settings=settings, bot=mock_bot)
+    success = asyncio.run(service.send_message_async("Hello channel"))
+
+    assert success is True
+    mock_bot.send_message.assert_awaited_once_with(
+        chat_id=expected_chat_id,
+        text="Hello channel",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+

@@ -167,6 +167,60 @@ SCHEDULE_MINUTE=30
 SCHEDULE_TIMEZONE=America/New_York
 ```
 
+### Multi-Environment Support (`.env`, `.env.dev`, `.env.prod`)
+
+You can maintain multiple environment configuration files for different setups (e.g. `.env.dev` for development/testing, `.env` or `.env.prod` for production).
+
+To set up a development environment:
+```bash
+cp .env.dev.example .env.dev
+```
+
+You can select which environment file to use through any of the following methods:
+
+1. **Application Config (`app_config.json`)** *(Recommended)*:
+   Store your active environment in `app_config.json` so you don't need CLI flags:
+   ```json
+   {
+     "active_env": "dev"
+   }
+   ```
+   You can edit `app_config.json` directly or use the `--set-env` command:
+   ```bash
+   python -m src.main --set-env dev    # Set default to .env.dev
+   python -m src.main --set-env prod   # Set default to .env
+   ```
+   Once set, running `python -m src.main` (or `--now`, `--dry-run`) automatically uses your configured environment.
+
+2. **Interactive Selection Prompt (`--choose-env` / `--select-env`)**:
+   Prompts you to pick from all `.env*` files found in the project root:
+   ```bash
+   python -m src.main --choose-env
+   ```
+
+3. **Environment Shorthand (`--env`)**:
+   Temporarily override the environment for a single run:
+   ```bash
+   python -m src.main --env dev --dry-run
+   python -m src.main --env prod --now
+   ```
+
+4. **Explicit File Path (`--env-file` / `-e`)**:
+   Specify any custom `.env` file path:
+   ```bash
+   python -m src.main -e .env.dev --test-telegram
+   python -m src.main --env-file /path/to/custom.env
+   ```
+
+5. **Environment Variables (`APP_ENV` / `ENV_FILE`)**:
+   Set in systemd service or shell:
+   ```bash
+   APP_ENV=dev python -m src.main
+   ENV_FILE=.env.dev python -m src.main
+   ```
+
+*(Resolution precedence: CLI flags > Environment variables > `app_config.json` > `.env`)*
+
 ### 4. Configure Market Tickers (`tickers.json`)
 
 All tracked market assets (e.g., Nifty 50, Sensex, Nasdaq, USD/INR, Gold) are maintained in a dedicated `tickers.json` file at the root of the project rather than in Python code. You can easily add, edit, reorder, or remove tickers:
