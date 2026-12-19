@@ -33,6 +33,8 @@ class MarketDefinition(BaseModel):
     )
     prefix: str = Field(default="", description="Currency or value prefix, e.g. $")
     unit: str = Field(default="", description="Unit suffix, e.g. /oz")
+    exchange: str = Field(default="", description="Exchange code, e.g. MCX")
+    currency: str = Field(default="", description="Currency code, e.g. INR")
 
 
 class MarketItem(BaseModel):
@@ -56,6 +58,8 @@ class MarketItem(BaseModel):
     show_raw_int: bool = Field(
         default=False, description="Whether to format as rounded integer with commas"
     )
+    exchange: str = Field(default="", description="Exchange code, e.g. MCX")
+    currency: str = Field(default="", description="Currency code, e.g. INR")
     error: Optional[str] = Field(
         default=None, description="Error message if fetch failed"
     )

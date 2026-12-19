@@ -35,7 +35,11 @@ def format_market_item(item: MarketItem) -> str:
     else:
         return f"{title}\nData unavailable"
 
-    value_str = f"{item.prefix}{val_str}{item.unit}"
+    unit_str = item.unit
+    if unit_str and not unit_str.startswith(("/", " ")):
+        unit_str = f"/{unit_str}"
+
+    value_str = f"{item.prefix}{val_str}{unit_str}"
     pct_str = format_percentage(item.percent_change or 0.0)
 
     return f"{title}\n{value_str} ({pct_str})"

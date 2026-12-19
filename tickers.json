@@ -79,5 +79,25 @@
     "show_raw_int": false,
     "prefix": "$",
     "unit": "/oz"
+  },
+  {
+    "name": "Gold India",
+    "symbol": "GOLD",
+    "flag": "🇮🇳",
+    "exchange": "MCX",
+    "currency": "INR",
+    "unit": "10g",
+    "decimals": 0,
+    "show_raw_int": true
+  },
+  {
+    "name": "Silver India",
+    "symbol": "SILVER",
+    "flag": "🇮🇳",
+    "exchange": "MCX",
+    "currency": "INR",
+    "unit": "1kg",
+    "decimals": 0,
+    "show_raw_int": true
   }
 ]

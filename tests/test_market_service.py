@@ -177,6 +177,16 @@ def test_load_market_definitions_default_file():
     assert silver["prefix"] == "$"
     assert silver["unit"] == "/oz"
 
+    gold_india = next(d for d in definitions if d["name"] == "Gold India")
+    assert gold_india["symbol"] == "GOLD"
+    assert gold_india["flag"] == "🇮🇳"
+    assert gold_india["unit"] == "10g"
+
+    silver_india = next(d for d in definitions if d["name"] == "Silver India")
+    assert silver_india["symbol"] == "SILVER"
+    assert silver_india["flag"] == "🇮🇳"
+    assert silver_india["unit"] == "1kg"
+
 
 def test_load_market_definitions_custom_file(tmp_path):
     """Test loading ticker definitions from a custom valid JSON file."""
@@ -265,4 +275,65 @@ def test_market_service_fetch_with_market_definition_model(dummy_settings):
         assert item.is_available is True
         assert item.current == 81000.0
         assert item.change == 1000.0
+
+
+def test_fetch_single_market_mcx_exchange(dummy_settings):
+    """Test fetch_single_market with exchange='MCX' calls _query_mcx_commodity and sets INR prefix."""
+    service = MarketService(settings=dummy_settings)
+    item_def = {
+        "name": "Gold India",
+        "symbol": "GOLD",
+        "flag": "🇮🇳",
+        "exchange": "MCX",
+        "currency": "INR",
+        "unit": "10g",
+    }
+
+    with patch.object(service, "_query_mcx_commodity", return_value=(125755.0, 127073.0, -1318.0, -1.04)):
+        item = service.fetch_single_market(item_def)
+        assert item.name == "Gold India"
+        assert item.symbol == "GOLD"
+        assert item.exchange == "MCX"
+        assert item.currency == "INR"
+        assert item.prefix == "₹"
+        assert item.is_available is True
+        assert item.current == 125755.0
+        assert item.change == -1318.0
+        assert item.percent_change == -1.04
+
+
+def test_query_mcx_commodity_html_parsing(dummy_settings):
+    """Test _query_mcx_commodity parses commodityPrice, previousClosePrice, and perChng correctly."""
+    service = MarketService(settings=dummy_settings)
+    mock_html = (
+        '<html><body>'
+        '<span class="commodityPrice">125,755.0</span>'
+        '<span class="data previousClosePrice">127,073.00</span>'
+        '<span class="data perChng">-1318.00 (-1.04%)</span>'
+        '</body></html>'
+    )
+
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.text = mock_html
+
+    with patch("requests.get", return_value=mock_resp):
+        curr, prev, chg, pct = service._query_mcx_commodity("GOLD")
+        assert curr == 125755.0
+        assert prev == 127073.0
+        assert chg == -1318.0
+        assert pct == -1.04
+
+
+def test_query_mcx_commodity_failure_raises(dummy_settings):
+    """Test _query_mcx_commodity raises ValueError when all sources fail."""
+    service = MarketService(settings=dummy_settings)
+    mock_resp = MagicMock()
+    mock_resp.status_code = 404
+    mock_resp.text = "Not Found"
+
+    with patch("requests.get", return_value=mock_resp):
+        with pytest.raises(ValueError, match="No valid price data found for MCX commodity"):
+            service._query_mcx_commodity("UNKNOWN")
+
 

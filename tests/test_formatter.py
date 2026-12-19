@@ -53,9 +53,22 @@ def test_format_market_item_available():
         decimals=2,
     )
 
+    gold_india = MarketItem(
+        name="Gold India",
+        symbol="GOLD",
+        flag="🇮🇳",
+        current=125755.0,
+        change=-1318.0,
+        percent_change=-1.04,
+        prefix="₹",
+        unit="10g",
+        show_raw_int=True,
+    )
+
     assert format_market_item(nifty) == "🇮🇳 Nifty 50\n24,850 (+0.45%)"
     assert format_market_item(gold) == "🥇 Gold\n$3,450/oz (+0.3%)"
     assert format_market_item(usdinr) == "💵 USD/INR\n86.25 (+0.05%)"
+    assert format_market_item(gold_india) == "🇮🇳 Gold India\n₹125,755/10g (-1.04%)"
 
 
 def test_format_market_item_unavailable():

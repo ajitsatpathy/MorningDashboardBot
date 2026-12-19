@@ -10,8 +10,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+import re
 import time
 from typing import Any, Optional
+import requests
 import yfinance as yf
 
 from src.config import DEFAULT_TICKERS_FILE, Settings, get_settings
@@ -206,15 +208,27 @@ class MarketService:
         data = item_def.model_dump() if isinstance(item_def, MarketDefinition) else item_def
         name = data["name"]
         symbol = data["symbol"]
+        exchange = data.get("exchange", "").upper()
+        currency = data.get("currency", "")
+        prefix = data.get("prefix", "")
+        if not prefix and currency.upper() == "INR":
+            prefix = "₹"
+        elif not prefix and currency.upper() == "USD":
+            prefix = "$"
+
         retries = self.settings.max_retries
         backoff = self.settings.retry_backoff_sec
 
-        logger.debug(f"Fetching market data for {name} ({symbol})...")
+        logger.debug(f"Fetching market data for {name} ({symbol}) on exchange '{exchange}'...")
 
         last_error: Optional[Exception] = None
         for attempt in range(1, retries + 1):
             try:
-                curr, prev, chg, pct = self._query_ticker(symbol)
+                if exchange == "MCX":
+                    curr, prev, chg, pct = self._query_mcx_commodity(symbol)
+                else:
+                    curr, prev, chg, pct = self._query_ticker(symbol)
+
                 item = MarketItem(
                     name=name,
                     symbol=symbol,
@@ -222,10 +236,12 @@ class MarketService:
                     current=curr,
                     change=chg,
                     percent_change=pct,
-                    prefix=data.get("prefix", ""),
+                    prefix=prefix,
                     unit=data.get("unit", ""),
                     decimals=data.get("decimals", 0),
                     show_raw_int=data.get("show_raw_int", False),
+                    exchange=exchange,
+                    currency=currency,
                     error=None,
                 )
                 logger.info(
@@ -251,12 +267,81 @@ class MarketService:
             current=None,
             change=None,
             percent_change=None,
-            prefix=data.get("prefix", ""),
+            prefix=prefix,
             unit=data.get("unit", ""),
             decimals=data.get("decimals", 0),
             show_raw_int=data.get("show_raw_int", False),
+            exchange=exchange,
+            currency=currency,
             error=str(last_error) if last_error else "Data unavailable",
         )
+
+    def _query_mcx_commodity(self, symbol: str) -> tuple[float, float, float, float]:
+        """Query MCX commodity quote (e.g. GOLD, SILVER) and return (current, prev_close, change, percent_change)."""
+        sym = symbol.upper().strip()
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        }
+
+        # Primary source: Economic Times commodity summary
+        try:
+            url = f"https://economictimes.indiatimes.com/commoditysummary/symbol-{sym}.cms"
+            resp = requests.get(url, headers=headers, timeout=10)
+            if resp.status_code == 200:
+                html = resp.text
+                m_price = re.search(r'class=\"[^\"]*commodityPrice[^\"]*\">([^<]+)<', html)
+                if m_price:
+                    current = float(m_price.group(1).replace(",", "").strip())
+                    prev_close = current
+                    m_prev = re.search(r'class=\"[^\"]*previousClosePrice[^\"]*\">([^<]+)<', html)
+                    if m_prev:
+                        prev_close = float(m_prev.group(1).replace(",", "").strip())
+
+                    change = current - prev_close
+                    pct = (change / prev_close) * 100.0 if prev_close != 0 else 0.0
+
+                    m_chg = re.search(r'class=\"[^\"]*perChng[^\"]*\">([^<]+)<', html)
+                    if m_chg:
+                        m_vals = re.search(
+                            r'([+-]?\d+(?:\.\d+)?)\s*\(\s*([+-]?\d+(?:\.\d+)?)%\s*\)', m_chg.group(1)
+                        )
+                        if m_vals:
+                            change = float(m_vals.group(1))
+                            pct = float(m_vals.group(2))
+
+                    return current, prev_close, change, pct
+        except Exception as et_err:
+            logger.warning(f"Failed to fetch MCX commodity '{symbol}' from primary source: {et_err}")
+
+        # Fallback source: Goodreturns retail bullion rates
+        try:
+            if "GOLD" in sym:
+                url = "https://www.goodreturns.in/gold-rates/"
+                r = requests.get(url, headers=headers, timeout=10)
+                if r.status_code == 200:
+                    m = re.search(r'₹\s*(\d{2,3},\d{3})(?:\s*\(([+-]?\d+)\))?', r.text)
+                    if m:
+                        current = float(m.group(1).replace(",", ""))
+                        change = float(m.group(2)) if m.group(2) else 0.0
+                        prev_close = current - change
+                        pct = (change / prev_close) * 100.0 if prev_close else 0.0
+                        return current, prev_close, change, pct
+            elif "SILVER" in sym:
+                url = "https://www.goodreturns.in/silver-rates/"
+                r = requests.get(url, headers=headers, timeout=10)
+                if r.status_code == 200:
+                    m = re.search(r'₹\s*(\d{2,3},\d{3})', r.text)
+                    if m:
+                        current = float(m.group(1).replace(",", ""))
+                        return current, current, 0.0, 0.0
+        except Exception as fb_err:
+            logger.warning(f"Failed to fetch MCX commodity '{symbol}' from fallback source: {fb_err}")
+
+        raise ValueError(f"No valid price data found for MCX commodity '{symbol}'")
 
     def _query_ticker(self, symbol: str) -> tuple[float, float, float, float]:
         """Query ticker via yfinance and return (current, previous_close, change, percent_change)."""
