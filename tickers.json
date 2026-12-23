@@ -1,0 +1,103 @@
+[
+  {
+    "name": "Nifty 50",
+    "symbol": "^NSEI",
+    "flag": "🇮🇳",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Sensex",
+    "symbol": "^BSESN",
+    "flag": "🇮🇳",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "S&P 500",
+    "symbol": "^GSPC",
+    "flag": "🇺🇸",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Dow Jones",
+    "symbol": "^DJI",
+    "flag": "🇺🇸",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Nasdaq",
+    "symbol": "^IXIC",
+    "flag": "🇺🇸",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Russell 3000",
+    "symbol": "^RUT",
+    "flag": "🇺🇸",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "USD/INR",
+    "symbol": "INR=X",
+    "flag": "💵",
+    "decimals": 2,
+    "show_raw_int": false,
+    "prefix": "",
+    "unit": ""
+  },
+  {
+    "name": "Gold",
+    "symbol": "GC=F",
+    "flag": "🥇",
+    "decimals": 0,
+    "show_raw_int": true,
+    "prefix": "$",
+    "unit": "/oz"
+  },
+  {
+    "name": "Silver",
+    "symbol": "SI=F",
+    "flag": "🥈",
+    "decimals": 2,
+    "show_raw_int": false,
+    "prefix": "$",
+    "unit": "/oz"
+  },
+  {
+    "name": "Gold India",
+    "symbol": "GOLD",
+    "flag": "🇮🇳",
+    "exchange": "MCX",
+    "currency": "INR",
+    "unit": "10g",
+    "decimals": 0,
+    "show_raw_int": true
+  },
+  {
+    "name": "Silver India",
+    "symbol": "SILVER",
+    "flag": "🇮🇳",
+    "exchange": "MCX",
+    "currency": "INR",
+    "unit": "1kg",
+    "decimals": 0,
+    "show_raw_int": true
+  }
+]

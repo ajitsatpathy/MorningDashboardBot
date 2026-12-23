@@ -1,0 +1,12 @@
+# MorningDashboardBot dependencies
+APScheduler>=3.10.4
+pydantic>=2.7.0
+python-dotenv>=1.0.1
+python-telegram-bot>=20.0
+pytz>=2024.1
+requests>=2.31.0
+yfinance>=0.2.38
+
+# Testing and development
+pytest>=8.0.0
+pytest-mock>=3.12.0
