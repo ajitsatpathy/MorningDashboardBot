@@ -1,0 +1,20 @@
+[Unit]
+Description=Morning Dashboard Bot Daily Timer (6:30 AM Eastern Time)
+After=time-sync.target
+Wants=time-sync.target
+
+[Timer]
+# Trigger daily at 6:30 AM in Eastern Time (America/New_York, handles EST/EDT automatically)
+OnCalendar=*-*-* 06:30:00 America/New_York
+
+# Persistent=false ensures that if the Raspberry Pi was powered off at 6:30 AM,
+# it will NOT send a stale/delayed morning briefing upon booting up later in the afternoon.
+Persistent=false
+
+# Accuracy within 1 minute to save power and align execution
+AccuracySec=1m
+
+Unit=morning-dashboard-oneshot.service
+
+[Install]
+WantedBy=timers.target

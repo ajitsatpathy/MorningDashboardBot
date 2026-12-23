@@ -220,29 +220,20 @@ python src/main.py -e .env.prod       # Force running with production env file
 The bot implements its own scheduling loop using `APScheduler`. When run via `python src/main.py`, it blocks the main thread and runs endlessly. Timezones and DST changes are handled natively by the `pytz` library inside `APScheduler`.
 
 ### Raspberry Pi 4 / Linux Deployment (`systemd`)
-For robust background execution on a Raspberry Pi, create a systemd service:
+For a comprehensive, step-by-step production deployment guide covering packaging on Mac, SCP transfer, virtual environments, systemd configuration, log rotation, and update workflows, see:
+👉 **[Raspberry Pi 4 Installation & Deployment Guide](docs/RASPBERRY_PI_INSTALLATION_GUIDE.md)**
 
-```ini
-# /etc/systemd/system/morningdashboard.service
-[Unit]
-Description=Morning Dashboard Bot
-After=network-online.target
+For quick background execution on a Raspberry Pi, use the provided unit file:
 
-[Service]
-Type=simple
-User=pi
-WorkingDirectory=/home/pi/MorningDashboardBot
-ExecStart=/home/pi/MorningDashboardBot/.venv/bin/python src/main.py
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-Enable and start the service:
 ```bash
-sudo systemctl enable morningdashboard.service
-sudo systemctl start morningdashboard.service
+# Copy provided systemd unit to system directory
+sudo cp deploy/morning-dashboard.service /etc/systemd/system/
+
+# Enable and start the service
+sudo systemctl daemon-reload
+sudo systemctl enable morning-dashboard.service
+sudo systemctl start morning-dashboard.service
+sudo systemctl status morning-dashboard.service
 ```
 
 ---
