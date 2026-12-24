@@ -337,3 +337,87 @@ def test_query_mcx_commodity_failure_raises(dummy_settings):
             service._query_mcx_commodity("UNKNOWN")
 
 
+def test_query_ticker_drops_trailing_nan_premarket_row(dummy_settings):
+    """Test that trailing NaN Close rows (common pre-market in yfinance) are dropped."""
+    service = MarketService(settings=dummy_settings)
+
+    dates = pd.date_range("2026-12-21", periods=3)
+    df = pd.DataFrame({"Close": [6000.0, 6060.0, float("nan")]}, index=dates)
+
+    with patch("yfinance.Ticker") as mock_ticker_cls:
+        mock_instance = MagicMock()
+        mock_instance.history.return_value = df
+        mock_ticker_cls.return_value = mock_instance
+
+        curr, prev, chg, pct = service._query_ticker("^GSPC")
+        assert curr == 6060.0
+        assert prev == 6000.0
+        assert chg == 60.0
+        assert round(pct, 2) == 1.00
+
+
+def test_query_ticker_all_nan_history_falls_back_to_fast_info(dummy_settings):
+    """Test fallback to fast_info when all Close values in history are NaN."""
+    service = MarketService(settings=dummy_settings)
+
+    dates = pd.date_range("2026-12-22", periods=2)
+    df = pd.DataFrame({"Close": [float("nan"), float("nan")]}, index=dates)
+
+    with patch("yfinance.Ticker") as mock_ticker_cls:
+        mock_instance = MagicMock()
+        mock_instance.history.return_value = df
+        fast_info = MagicMock()
+        fast_info.last_price = 43500.0
+        fast_info.previous_close = 43000.0
+        mock_instance.fast_info = fast_info
+        mock_ticker_cls.return_value = mock_instance
+
+        curr, prev, chg, pct = service._query_ticker("^DJI")
+        assert curr == 43500.0
+        assert prev == 43000.0
+        assert chg == 500.0
+        assert round(pct, 2) == 1.16
+
+
+def test_query_ticker_all_nan_raises_when_fast_info_also_nan(dummy_settings):
+    """Test ValueError is raised when both history and fast_info only provide NaN."""
+    service = MarketService(settings=dummy_settings)
+
+    dates = pd.date_range("2026-12-22", periods=2)
+    df = pd.DataFrame({"Close": [float("nan"), float("nan")]}, index=dates)
+
+    with patch("yfinance.Ticker") as mock_ticker_cls:
+        mock_instance = MagicMock()
+        mock_instance.history.return_value = df
+        fast_info = MagicMock()
+        fast_info.last_price = float("nan")
+        fast_info.previous_close = float("nan")
+        mock_instance.fast_info = fast_info
+        mock_ticker_cls.return_value = mock_instance
+
+        with pytest.raises(ValueError, match="No valid price data returned by yfinance"):
+            service._query_ticker("^IXIC")
+
+
+def test_fetch_single_market_rejects_nan_tuple(dummy_settings):
+    """Test fetch_single_market treats non-finite query output as a failed fetch."""
+    service = MarketService(settings=dummy_settings)
+    item_def = {
+        "name": "S&P 500",
+        "symbol": "^GSPC",
+        "flag": "🇺🇸",
+        "show_raw_int": True,
+    }
+
+    with patch.object(
+        service,
+        "_query_ticker",
+        return_value=(float("nan"), 6000.0, float("nan"), float("nan")),
+    ):
+        item = service.fetch_single_market(item_def)
+        assert item.is_available is False
+        assert item.current is None
+        assert item.error is not None
+        assert "Non-finite price data" in item.error
+
+

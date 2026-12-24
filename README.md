@@ -1,369 +1,243 @@
-# MorningDashboardBot
+# ☀️ MorningDashboardBot
 
-## 1. PROJECT OVERVIEW
-**MorningDashboardBot** is a Python-based automated daily reporting daemon. It gathers hyper-local weather conditions (defaulting to Norwood, MA) and key global/domestic financial market indicators, formats them into an easily readable daily summary, and dispatches the report to a designated Telegram chat or channel. 
+> **Your automated daily morning briefing delivered straight to Telegram.**  
+> Get hyper-local weather conditions and global/domestic financial market movements in one clean, glanceable message every morning.
 
-The application solves the problem of manually checking disjointed applications every morning by delivering a unified, glanceable dashboard directly to a messaging app. It is designed for individual users or groups who need a quick morning briefing. The codebase officially supports macOS (Intel & Apple Silicon), Windows, and Linux (specifically Raspberry Pi OS 64-bit on Raspberry Pi 4). It is actively developed and currently stable.
-
----
-
-## 2. FUNCTIONAL REQUIREMENTS
-
-*   **Weather Fetching:** Retrieves current temperature, high/low forecasts, sky conditions, and precipitation probability. 
-    *   *Why:* To provide immediate local context for the day.
-    *   *How:* Uses `src/weather_service.py`. Falls back to the free Open-Meteo API (requiring no authentication) if an OpenWeatherMap API key is missing. 
-*   **Market Data Fetching:** Retrieves current values, absolute changes, and percentage changes for global indices, currencies, and commodities.
-    *   *Why:* To track financial portfolio health and macroeconomic trends.
-    *   *How:* Uses `src/market_service.py`. Integrates with Yahoo Finance (`yfinance`) for global equities/commodities, and uses an HTML scraping fallback for Indian MCX commodities. 
-*   **Telegram Notification Delivery:** Pushes formatted MarkdownV2 messages to Telegram.
-    *   *Why:* To deliver the report seamlessly to the user.
-    *   *How:* Uses `src/telegram_service.py` via the `python-telegram-bot` wrapper.
-*   **Automated Scheduling:** Runs the execution pipeline at a configured time every day.
-    *   *Why:* To ensure the report is waiting for the user when they wake up.
-    *   *How:* Uses `src/scheduler.py` leveraging `APScheduler` (CronTrigger).
-*   **Dynamic Configuration Handling:** Supports multiple environments (dev/prod).
-    *   *How:* `src/config.py` loads an `app_config.json` file which dictates the active `.env` file (e.g., `.env.dev` vs `.env.prod`).
+[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-Pytest%20Passing-brightgreen.svg)]()
+[![License](https://img.shields.io/badge/License-MIT-green.svg)]()
 
 ---
 
-## 3. PROJECT ARCHITECTURE
+## 📱 What It Looks Like
 
-MorningDashboardBot operates as a scheduled background daemon. The entry point sets up the execution environment, parses CLI arguments, and hands control over to `APScheduler`. When the cron trigger fires, the job orchestrates fetching data from disparate services, piping the standardized Data Transfer Objects (Pydantic models) into a pure-function formatter, and dispatching the output string.
-
-```mermaid
-graph TD;
-    Main[main.py CLI / Entrypoint] --> Config[config.py / app_config.json]
-    Config -.-> Env[.env / .env.dev]
-    Main --> Sched[scheduler.py / APScheduler]
-    Sched --> Job[Dashboard Job Lifecycle]
-    Job --> WS[WeatherService]
-    Job --> MS[MarketService]
-    WS --> OWM[OpenWeatherMap API]
-    WS -. fallback .-> OM[Open-Meteo API]
-    MS --> YF[Yahoo Finance API]
-    MS --> MCX[MCX HTML Scrapers]
-    Job --> FMT[formatter.py]
-    Job --> TS[TelegramService]
-    TS --> TG[Telegram API]
-```
-
-### Component Responsibilities:
-*   **`config.py`**: Pydantic-based settings management and dynamic environment file resolution.
-*   **`models.py`**: Strongly typed data structures guaranteeing validation before formatting.
-*   **`scheduler.py`**: Background scheduling and error-boundary isolation (prevents one crashed job from killing the daemon).
-*   **`market_service.py` / `weather_service.py`**: I/O boundaries. They catch their own network exceptions and return "Unavailable" states rather than raising errors.
-
----
-
-## 4. PROJECT DIRECTORY STRUCTURE
+Every morning at your scheduled time, you receive a concise, mobile-friendly briefing in Telegram:
 
 ```text
-MorningDashboardBot/
-├── .env.example              # Template for environment variables
-├── app_config.json           # Defines the currently active environment (e.g., "dev" -> .env.dev)
-├── pyproject.toml            # Project metadata and build requirements
-├── requirements.txt          # Pinned Python dependencies
-├── tickers.json              # Data file defining the markets to track
-├── deploy/                   # Systemd/Launchd deployment scripts (if applicable)
-├── src/                      # Core application code
-│   ├── __init__.py
-│   ├── config.py             # Configuration and environment management
-│   ├── formatter.py          # Message formatting and MarkdownV2 escaping
-│   ├── main.py               # CLI entrypoint
-│   ├── market_service.py     # YFinance and MCX scraping logic
-│   ├── models.py             # Pydantic data models (Data Transfer Objects)
-│   ├── scheduler.py          # APScheduler integration
-│   ├── telegram_service.py   # Telegram delivery
-│   └── weather_service.py    # OpenWeatherMap & Open-Meteo integration
-└── tests/                    # Pytest suite
-    ├── test_config.py
-    ├── test_formatter.py
-    ├── test_main.py
-    ├── test_market_service.py
-    ├── test_scheduler.py
-    ├── test_telegram_service.py
-    └── test_weather_service.py
+☀️ Morning Dashboard
+
+📍 Norwood, MA
+
+🌤 Weather
+Temperature: 72°F
+High: 78°F
+Low: 65°F
+Condition: Partly Cloudy
+Chance of Rain: 20%
+
+📈 Markets
+
+🇮🇳 Nifty 50
+24,850 (+0.45%)
+
+🥇 Gold
+$3,450/oz (+0.3%)
+
+💵 USD/INR
+86.25 (+0.05%)
+
+🇮🇳 Gold India
+₹125,755/10g (-1.04%)
+
+🕒 Updated:
+2026-12-24 06:30 AM EST
 ```
 
 ---
 
-## 5. APPLICATION EXECUTION FLOW
+## ✨ Key Features
 
-```mermaid
-sequenceDiagram
-    participant OS as CLI / OS
-    participant M as main.py
-    participant C as Config
-    participant S as Scheduler
-    participant W as WeatherService
-    participant MS as MarketService
-    participant F as Formatter
-    participant T as TelegramService
-    
-    OS->>M: Launch (python src/main.py)
-    M->>C: Read app_config.json & .env
-    M->>S: Init DashboardScheduler
-    loop Every Day at SCHEDULE_HOUR:SCHEDULE_MINUTE
-        S->>W: fetch_weather()
-        W-->>S: WeatherData Model
-        S->>MS: fetch_all_markets()
-        MS-->>S: List[MarketItem] Models
-        S->>F: format_dashboard_message(Report)
-        F-->>S: Formatted MarkdownV2 String
-        S->>T: send_message(String)
-        T-->>S: Delivery Success
-    end
-```
+* **Hyper-Local Weather**: Current temperature, daytime high/low, conditions, and precipitation probability via OpenWeatherMap (with zero-setup fallback to Open-Meteo).
+* **Global & Domestic Markets**: Track stock indices, commodities, currencies, and crypto via Yahoo Finance (`yfinance`).
+* **Indian MCX Commodities**: Built-in fallback scrapers for Indian Gold and Silver spot prices.
+* **Automated Daily Scheduling**: Fires automatically at your chosen wake-up hour and minute (`APScheduler`).
+* **Resilient & Fault-Tolerant**: If one market asset or weather API is temporarily down, the bot still delivers the rest of your morning report.
+* **Lightweight**: Runs anywhere—from your Mac or PC to a $35 Raspberry Pi.
 
 ---
 
-## 6. CONFIGURATION REFERENCE
+## 🚀 Quickstart
 
-Configuration is managed via environment variables (loaded dynamically from `.env`, `.env.dev`, or `.env.prod`) and `tickers.json`.
+Get your bot running in under 5 minutes:
 
-| Environment Variable | Description | Default | Required |
-| :--- | :--- | :--- | :--- |
-| `TELEGRAM_BOT_TOKEN` | Token provided by @BotFather | None | **Yes** |
-| `TELEGRAM_CHAT_ID` | Numeric Chat ID or @ChannelName | None | **Yes** |
-| `WEATHER_API_KEY` | OpenWeatherMap API Key | None | No (Falls back to Open-Meteo) |
-| `WEATHER_LOCATION` | Display name for weather location | `Norwood, MA` | No |
-| `WEATHER_LATITUDE` | Latitude for fallback Open-Meteo | `42.1945` | No |
-| `WEATHER_LONGITUDE` | Longitude for fallback Open-Meteo | `-71.1995` | No |
-| `SCHEDULE_HOUR` | 24-hour execution hour (0-23) | `6` | No |
-| `SCHEDULE_MINUTE` | Execution minute (0-59) | `30` | No |
-| `SCHEDULE_TIMEZONE` | tz database timezone name | `America/New_York` | No |
-| `TICKERS_FILE` | Path to JSON defining markets | `tickers.json` | No |
-| `LOG_LEVEL` | Python logging level | `INFO` | No |
-
-### `tickers.json` Schema Reference
-```json
-[
-  {
-    "name": "Gold India",
-    "symbol": "GOLD",
-    "flag": "🇮🇳",
-    "exchange": "MCX",
-    "currency": "INR",
-    "unit": "10g",
-    "decimals": 0,
-    "show_raw_int": true
-  }
-]
-```
-*   `exchange="MCX"` overrides Yahoo Finance and triggers the internal HTML scrapers.
-
----
-
-## 7. EXTERNAL API INTEGRATIONS
-
-1.  **Telegram Bot API**: Uses `python-telegram-bot`. Dispatches async HTTP calls. Requires `TELEGRAM_BOT_TOKEN`.
-2.  **Yahoo Finance (yfinance)**: Connects to undocumented Yahoo APIs to fetch historical bars and fast quotes.
-3.  **MCX Commodities Scrapers**: 
-    *   **Primary**: Parses HTML from `economictimes.indiatimes.com`.
-    *   **Fallback**: Parses HTML from `goodreturns.in`. 
-    *   *Note: Subject to fragility if upstream HTML structure changes.*
-4.  **OpenWeatherMap API**: Used via `api.openweathermap.org/data/2.5/weather` if an API key is provided.
-5.  **Open-Meteo API (Fallback)**: Used via `api.open-meteo.com/v1/forecast` requiring only latitude/longitude without authentication.
-
----
-
-## 8. DATA STRUCTURES
-
-Key data structures are defined in `src/models.py`.
-
-*   **`DashboardReport`**: Top-level model orchestrating the final output.
-*   **`MarketDefinition`**: Schema representing a single configuration entry from `tickers.json`.
-*   **`MarketItem`**: Runtime state of a market asset (includes `current`, `change`, `percent_change`, and `error` flags).
-*   **`WeatherData`**: Runtime state of weather conditions.
-
----
-
-## 9. INSTALLATION AND SETUP
-
-### Prerequisites
-*   Python 3.11 or higher.
-*   Compatible with macOS (Intel/Apple Silicon), Windows, and Raspberry Pi OS 64-bit.
-
-### Standard Setup
+### 1. Clone & Set Up Virtual Environment
 ```bash
-# 1. Clone repository and enter directory
-git clone <repo_url>
+git clone <your-repo-url>
 cd MorningDashboardBot
 
-# 2. Create and activate a virtual environment
 python3 -m venv .venv
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# 3. Install dependencies
 pip install -r requirements.txt
+```
 
-# 4. Configure environment
+### 2. Configure Environment Variables
+Copy the example environment file:
+```bash
 cp .env.example .env
-# Edit .env and add your TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
+```
 
-# 5. Run the bot (Daemon Mode)
+Open `.env` in any text editor and fill in your Telegram credentials:
+```ini
+TELEGRAM_BOT_TOKEN="your-bot-token-here"
+TELEGRAM_CHAT_ID="your-telegram-chat-id"
+```
+
+### 3. Test Your Setup
+```bash
+# Validate your Telegram credentials
+python src/main.py --test-telegram
+
+# Fetch data and print to your terminal without sending to Telegram
+python src/main.py --dry-run
+
+# Trigger a report immediately and send to Telegram
+python src/main.py --now
+```
+
+### 4. Run the Daemon
+```bash
+# Starts the background scheduler (runs daily at your configured time)
 python src/main.py
 ```
 
-### CLI Overrides
-```bash
-python src/main.py --now              # Run once immediately and exit
-python src/main.py --dry-run          # Print to console without sending to Telegram
-python src/main.py --test-telegram    # Validate Telegram credentials
-python src/main.py -e .env.prod       # Force running with production env file
-```
+---
+
+## 🔑 Getting Your Telegram Credentials
+
+Setting up a Telegram bot takes less than 2 minutes:
+
+1. **Get your Bot Token**:
+   * Open Telegram and search for `@BotFather`.
+   * Send `/newbot` and follow the prompts to name your bot.
+   * Copy the HTTP API token provided (e.g., `123456789:ABCdefGhIJKlmNoPQRsTUVwxyZ`). Put this in `TELEGRAM_BOT_TOKEN`.
+
+2. **Get your Chat ID**:
+   * Open Telegram and start a chat with your new bot by pressing **Start** (or send `/start`).
+   * Search for `@userinfobot` on Telegram and press **Start**. It will reply with your numeric **Id** (e.g., `987654321`).
+   * Put this number in `TELEGRAM_CHAT_ID`. (If sending to a channel, use `@YourChannelName`).
 
 ---
 
-## 10. SCHEDULING AND DEPLOYMENT
+## ⚙️ Customization & Settings
 
-The bot implements its own scheduling loop using `APScheduler`. When run via `python src/main.py`, it blocks the main thread and runs endlessly. Timezones and DST changes are handled natively by the `pytz` library inside `APScheduler`.
-
-### Raspberry Pi 4 / Linux Deployment (`systemd`)
-For robust background execution on a Raspberry Pi, create a systemd service:
-
+### Change Your City / Location
+Edit your `.env` file:
 ```ini
-# /etc/systemd/system/morningdashboard.service
-[Unit]
-Description=Morning Dashboard Bot
-After=network-online.target
-
-[Service]
-Type=simple
-User=pi
-WorkingDirectory=/home/pi/MorningDashboardBot
-ExecStart=/home/pi/MorningDashboardBot/.venv/bin/python src/main.py
-Restart=on-failure
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
+WEATHER_LOCATION="Norwood, MA"
+WEATHER_LATITUDE="42.1945"
+WEATHER_LONGITUDE="-71.1995"
 ```
-Enable and start the service:
+*(Tip: You can get an optional free API key from [OpenWeatherMap](https://openweathermap.org/api) and set `WEATHER_API_KEY`, but the bot automatically works out-of-the-box using Open-Meteo coordinates without any API key!)*
+
+### Change Your Wake-Up Time & Timezone
+In your `.env` file, set the 24-hour time and your timezone:
+```ini
+SCHEDULE_HOUR=6
+SCHEDULE_MINUTE=30
+SCHEDULE_TIMEZONE="America/New_York"
+```
+
+### Customize Your Tracked Markets (`tickers.json`)
+The assets shown in the morning report are defined in `tickers.json`. You can easily add, remove, or reorder them.
+
+**Example: Adding Apple (AAPL) or S&P 500:**
+```json
+[
+  {
+    "name": "S&P 500",
+    "symbol": "^GSPC",
+    "flag": "🇺🇸",
+    "exchange": "NYSE",
+    "currency": "USD",
+    "decimals": 2
+  },
+  {
+    "name": "Apple",
+    "symbol": "AAPL",
+    "flag": "🍎",
+    "exchange": "NASDAQ",
+    "currency": "USD",
+    "decimals": 2,
+    "prefix": "$"
+  }
+]
+```
+Any standard ticker available on Yahoo Finance (stocks, ETFs, crypto like `BTC-USD`, forex like `EURUSD=X`) works automatically.
+
+---
+
+## 🛠️ CLI Reference
+
+| Command | Description |
+| :--- | :--- |
+| `python src/main.py` | Starts the scheduler daemon (runs continuously). |
+| `python src/main.py --now` | Runs the full pipeline once immediately and sends to Telegram. |
+| `python src/main.py --dry-run` | Runs the full pipeline once and prints to the terminal (skips Telegram). |
+| `python src/main.py --test-telegram` | Verifies your bot token and chat ID with a test ping. |
+| `python src/main.py -e .env.prod` | Runs with a custom environment file. |
+
+---
+
+## 📋 Complete Configuration Reference
+
+| Environment Variable | Description | Default | Required? |
+| :--- | :--- | :--- | :--- |
+| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather | *None* | **Yes** |
+| `TELEGRAM_CHAT_ID` | Your numeric Chat ID or `@ChannelName` | *None* | **Yes** |
+| `WEATHER_LOCATION` | City name shown in report header | `Norwood, MA` | No |
+| `WEATHER_LATITUDE` | Latitude for weather queries | `42.1945` | No |
+| `WEATHER_LONGITUDE` | Longitude for weather queries | `-71.1995` | No |
+| `WEATHER_API_KEY` | OpenWeatherMap API Key | *None* | No (Falls back to Open-Meteo) |
+| `SCHEDULE_HOUR` | 24-hour delivery hour (0–23) | `6` | No |
+| `SCHEDULE_MINUTE` | Delivery minute (0–59) | `30` | No |
+| `SCHEDULE_TIMEZONE` | tz database timezone name | `America/New_York` | No |
+| `TICKERS_FILE` | Path to market definitions JSON | `tickers.json` | No |
+| `LOG_LEVEL` | Logging verbosity (`INFO`, `DEBUG`, `WARNING`) | `INFO` | No |
+
+---
+
+## 🍓 Production Deployment (Raspberry Pi & Linux)
+
+To run the bot 24/7 on a Raspberry Pi, home server, or Linux VPS, use `systemd`:
+
 ```bash
-sudo systemctl enable morningdashboard.service
-sudo systemctl start morningdashboard.service
+# Copy the provided systemd service unit
+sudo cp deploy/morning-dashboard.service /etc/systemd/system/
+
+# Enable and start the background daemon
+sudo systemctl daemon-reload
+sudo systemctl enable morning-dashboard.service
+sudo systemctl start morning-dashboard.service
+
+# Check status and live logs
+sudo systemctl status morning-dashboard.service
+journalctl -u morning-dashboard.service -f
 ```
 
----
-
-## 11. LOGGING AND TROUBLESHOOTING
-
-*   **Log Locations**: The application outputs to standard out (console) and to a rotating log file located at `logs/dashboard.log`.
-*   **Format**: `%(asctime)s - %(name)s - %(levelname)s - %(message)s`
-*   **Common Errors**:
-    *   *Telegram `Unauthorized`*: Invalid `TELEGRAM_BOT_TOKEN`.
-    *   *Telegram `Chat not found`*: Invalid `TELEGRAM_CHAT_ID` or the bot was not added to the target channel.
-    *   *`ValueError: No valid price data found for MCX commodity`*: The upstream HTML structures on Economic Times or Goodreturns have changed, breaking the regex parsers in `src/market_service.py`.
+👉 **For a complete, step-by-step Raspberry Pi 4 guide (packaging, SCP transfer, systemd, log rotation), see the [Raspberry Pi Installation Guide](docs/RASPBERRY_PI_INSTALLATION_GUIDE.md).**
 
 ---
 
-## 12. TESTING
+## 🧪 Testing
 
-The project uses `pytest` for all unit and integration testing. Tests comprehensively mock external APIs.
-
-*   **Execution**:
-    ```bash
-    pytest
-    ```
-*   **Test Locations**: Reside in the `/tests` directory.
-*   **Coverage**: Asserts API fallbacks (Open-Meteo over OWM, Goodreturns over Economic Times), exact Markdown formatting strings, configuration file parsing, and scheduler trigger timing.
+Run the test suite with `pytest`:
+```bash
+pytest
+```
+All external APIs (Yahoo Finance, OpenWeatherMap, Telegram) are fully mocked, ensuring fast and offline-capable tests.
 
 ---
 
-## 13. DEPENDENCIES
+## 📚 Project Documentation
 
-*(Derived from `pyproject.toml` and `requirements.txt`)*
-
-*   **`APScheduler`**: In-app cron scheduling.
-*   **`pydantic`**: Data validation and type safety for models and configuration.
-*   **`python-dotenv`**: Environment variable management.
-*   **`python-telegram-bot`**: Async Telegram API wrapper.
-*   **`pytz`**: Timezone and DST calculations.
-*   **`requests`**: Synchronous HTTP requests for weather and web scraping.
-*   **`yfinance`**: Financial market data fetching.
-*   **`pytest` / `pytest-mock`**: Testing framework.
+* 📐 **[Architecture & Technical Specifications](docs/ARCHITECTURE.md)**: System design, Mermaid component & sequence diagrams, DTO data models, and error boundaries.
+* 💻 **[Development & Contributing Guide](docs/DEVELOPMENT.md)**: Local developer setup, adding new scrapers/APIs, coding conventions, and test guidelines.
+* 🍓 **[Raspberry Pi 4 Deployment Guide](docs/RASPBERRY_PI_INSTALLATION_GUIDE.md)**: Production guide for running as a headless Raspberry Pi daemon.
+* 🤖 **[AI Agent Skill Context](SKILL.md)**: Complete operational skill, architecture invariants, and playbooks for LLMs and AI coding assistants.
 
 ---
 
-## 14. SECURITY
+## 📄 License
 
-*   **Secrets Management**: Secrets (`TELEGRAM_BOT_TOKEN`, `WEATHER_API_KEY`) are stored purely in `.env` files. These files are listed in `.gitignore` and never committed to source control.
-*   **Logging**: The logging framework intentionally avoids echoing raw API keys or chat IDs to the `logs/dashboard.log` file.
-*   **Configuration Security**: `app_config.json` only tracks string pointers (e.g., `{"active_env": "dev"}`) ensuring no secure data leaks via the file system tracker.
-
----
-
-## 15. KNOWN ISSUES AND LIMITATIONS
-
-1.  **MCX Scraping Fragility**: Yahoo Finance does not support Indian MCX commodities. The `market_service.py` utilizes regex-based HTML scraping on Economic Times and Goodreturns. If these websites change their DOM layouts, the scrapers will silently fail and report "Data unavailable".
-2.  **Rate Limiting**: `yfinance` is subject to IP-based rate limiting by Yahoo Finance if queried too aggressively (though mitigated by the daily 1x execution schedule).
-3.  **Synchronous HTTP**: Data fetching uses synchronous `requests` and `yfinance` calls, which block the scheduler thread. While acceptable for a lightweight daily script, it does not scale to thousands of users or sub-minute intervals.
-
----
-
-## 16. FUTURE ENHANCEMENTS
-
-*   *(Not Implemented)* Support for sending messages to multiple Telegram chats simultaneously.
-*   *(Not Implemented)* Integration with official Indian broker APIs (e.g., Angel One, Shoonya) to replace fragile MCX HTML scraping.
-*   *(Not Implemented)* Async I/O for `yfinance` and `requests` utilizing `aiohttp` or `httpx`.
-
----
-
-## 17. AI ASSISTANT / LLM PROJECT CONTEXT
-
-This section is dedicated to providing maximum operational context to AI coding assistants evaluating this repository.
-
-### A. PROJECT SUMMARY
-MorningDashboardBot is a scheduled Python 3.11 daemon that compiles weather and financial data into a daily Telegram briefing. It utilizes Pydantic for strict data models, APScheduler for cron-like execution, `yfinance` and HTML scraping for market metrics, and `python-telegram-bot` for delivery. It supports multiple environment profiles managed through `app_config.json`.
-
-### B. IMPORTANT FILES
-1.  `src/config.py`: Single source of truth for all global variables, env loading, and file paths.
-2.  `src/models.py`: All data structures. Must be updated if the JSON schemas change.
-3.  `src/market_service.py`: Contains the complex retry logic and the delicate regex scrapers for MCX commodities.
-4.  `tickers.json`: The database of tracked financial assets.
-
-### C. ARCHITECTURAL RULES
-*   **Error Isolation**: If an external API fails, it must be caught inside its respective service (`weather_service.py` or `market_service.py`). The service must return a model with an "error" or "unavailable" state. The main scheduler loop should never crash due to a network timeout.
-*   **Type Hinting**: All new methods must utilize strict Python type hinting.
-
-### D. CONFIGURATION RULES
-*   Never hardcode configuration. All new settings must be added as attributes to the `Settings` class in `src/config.py` using `pydantic.Field` and `os.getenv`.
-
-### E. DATA FLOW
-Cron fires $\rightarrow$ `WeatherService` fetches data $\rightarrow$ `MarketService` fetches indices (iteratively, with retries) $\rightarrow$ Data packaged into `DashboardReport` $\rightarrow$ `formatter.py` converts report to MarkdownV2 $\rightarrow$ `TelegramService` dispatches async message.
-
-### F. CRITICAL BEHAVIOR
-*   Telegram MarkdownV2 formatting is highly volatile and requires strict character escaping. `formatter.py` must retain its rigorous escaping functions.
-*   The `apscheduler` must be initialized cleanly and gracefully handle OS interrupts (SIGINT/SIGTERM).
-
-### G. DEVELOPMENT GUIDELINES
-*   Write unit tests in `tests/` for all new functionality.
-*   Use `pytest-mock` to mock external API HTTP calls; do not allow tests to make live internet requests.
-
-### H. CHANGE IMPACT GUIDE
-*   **Adding a Market Ticker**: Modify `tickers.json`. If it requires a new API/source, modify `src/market_service.py`.
-*   **Modifying Telegram Output**: Modify `src/formatter.py` and strictly update `test_formatter.py`.
-*   **Changing Schedule time**: Adjust `SCHEDULE_HOUR` and `SCHEDULE_MINUTE` in the active `.env` file.
-
-### I. KNOWN LIMITATIONS
-*   The MCX Gold/Silver scraper relies on fixed regular expressions parsing raw HTML strings from Economic Times. It is highly susceptible to upstream breakages.
-
-### J. AI HANDOFF INSTRUCTIONS
-When implementing a new feature:
-1.  Inspect `src/models.py` to adapt the data structure.
-2.  Implement the logical change in the respective service.
-3.  Update the accompanying `tests/test_*.py` file to mock the new behavior.
-4.  Run `pytest` to confirm backward compatibility. 
-5.  Do not modify this `README.md` unless the configuration footprint, API integrations, or architectural flow fundamentally change.
-
----
-
-## 18. DOCUMENTATION MAINTENANCE
-
-This `README.md` MUST be updated when:
-*   A new environment variable or configuration option is added to `config.py`.
-*   A new external API integration is introduced (e.g., migrating off Yahoo Finance).
-*   The deployment methodology changes (e.g., Dockerization is added).
-*   A major feature is introduced that alters the `DashboardReport` data structure. 
-*   A new operating system or Python version requirement is enforced.
+This project is licensed under the MIT License.

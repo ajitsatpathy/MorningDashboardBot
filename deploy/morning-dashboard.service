@@ -1,0 +1,29 @@
+[Unit]
+Description=Morning Dashboard Bot (Continuous Daemon Service)
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/apps/MorningDashboardBot
+ExecStart=/home/pi/apps/MorningDashboardBot/.venv/bin/python src/main.py
+
+# Automatically restart if the process crashes or gets killed
+Restart=always
+RestartSec=15
+
+# Security hardening for standard non-root user execution
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/pi/apps/MorningDashboardBot/logs
+
+# Standard output and error logging to systemd journal
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=morningdashboard
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,22 @@
+[Unit]
+Description=Morning Dashboard Bot Oneshot Trigger (Invoked by Timer)
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/apps/MorningDashboardBot
+ExecStart=/home/pi/apps/MorningDashboardBot/.venv/bin/python src/main.py --now
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/pi/apps/MorningDashboardBot/logs
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=morningdashboard-oneshot
