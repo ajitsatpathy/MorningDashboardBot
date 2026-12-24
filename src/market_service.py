@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import numbers
 from pathlib import Path
 import re
 import time
@@ -229,6 +231,12 @@ class MarketService:
                 else:
                     curr, prev, chg, pct = self._query_ticker(symbol)
 
+                if not all(math.isfinite(v) for v in (curr, prev, chg, pct)):
+                    raise ValueError(
+                        f"Non-finite price data returned for symbol '{symbol}': "
+                        f"current={curr}, prev_close={prev}, change={chg}, pct={pct}"
+                    )
+
                 item = MarketItem(
                     name=name,
                     symbol=symbol,
@@ -343,44 +351,61 @@ class MarketService:
 
         raise ValueError(f"No valid price data found for MCX commodity '{symbol}'")
 
+    @staticmethod
+    def _safe_fast_info_float(ticker: Any, attr: str) -> Optional[float]:
+        """Safely extract a finite float attribute from yfinance fast_info."""
+        try:
+            fast_info = getattr(ticker, "fast_info", None)
+            if not fast_info:
+                return None
+            raw = getattr(fast_info, attr, None)
+            if raw is None and hasattr(fast_info, "get"):
+                raw = fast_info.get(attr)
+            if not isinstance(raw, (numbers.Real, str)):
+                return None
+            val = float(raw)
+            return val if math.isfinite(val) else None
+        except (TypeError, ValueError, KeyError, AttributeError):
+            return None
+
     def _query_ticker(self, symbol: str) -> tuple[float, float, float, float]:
         """Query ticker via yfinance and return (current, previous_close, change, percent_change)."""
         ticker = yf.Ticker(symbol)
 
-        # Primary extraction: 5-day historical closing prices
+        # Primary extraction: 5-day historical closing prices, dropping NaN/non-finite rows
+        # (Yahoo Finance often appends a trailing NaN daily bar during pre-market hours)
         hist = ticker.history(period="5d", interval="1d")
-        if not hist.empty and len(hist) >= 2:
-            current = float(hist["Close"].iloc[-1])
-            prev_close = float(hist["Close"].iloc[-2])
+        valid_closes: list[float] = []
+        if not hist.empty and "Close" in hist.columns:
+            valid_closes = [
+                float(val)
+                for val in hist["Close"].dropna().tolist()
+                if math.isfinite(float(val))
+            ]
+
+        if len(valid_closes) >= 2:
+            current = valid_closes[-1]
+            prev_close = valid_closes[-2]
             change = current - prev_close
             percent_change = (change / prev_close) * 100.0 if prev_close != 0 else 0.0
             return current, prev_close, change, percent_change
 
-        if not hist.empty and len(hist) == 1:
-            current = float(hist["Close"].iloc[-1])
+        if len(valid_closes) == 1:
+            current = valid_closes[0]
             # Check fast_info for previous close
-            fast_info = getattr(ticker, "fast_info", None)
-            prev_close = (
-                getattr(fast_info, "previous_close", None)
-                if fast_info
-                else None
-            )
-            if prev_close and prev_close > 0:
-                change = current - float(prev_close)
-                pct = (change / float(prev_close)) * 100.0
-                return current, float(prev_close), change, pct
+            prev_close = self._safe_fast_info_float(ticker, "previous_close")
+            if prev_close is not None and prev_close > 0:
+                change = current - prev_close
+                pct = (change / prev_close) * 100.0
+                return current, prev_close, change, pct
             return current, current, 0.0, 0.0
 
-        # Fallback to fast_info if history returned empty
-        fast_info = getattr(ticker, "fast_info", None)
-        if fast_info:
-            last_price = getattr(fast_info, "last_price", None)
-            prev_close = getattr(fast_info, "previous_close", None)
-            if last_price is not None and prev_close is not None and prev_close > 0:
-                curr = float(last_price)
-                prev = float(prev_close)
-                chg = curr - prev
-                pct = (chg / prev) * 100.0
-                return curr, prev, chg, pct
+        # Fallback to fast_info if history returned empty or all NaN
+        last_price = self._safe_fast_info_float(ticker, "last_price")
+        prev_close = self._safe_fast_info_float(ticker, "previous_close")
+        if last_price is not None and prev_close is not None and prev_close > 0:
+            chg = last_price - prev_close
+            pct = (chg / prev_close) * 100.0
+            return last_price, prev_close, chg, pct
 
         raise ValueError(f"No valid price data returned by yfinance for symbol '{symbol}'")

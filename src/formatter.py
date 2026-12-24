@@ -7,6 +7,7 @@ Telegram Markdown message matching the exact visual specification.
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Optional
 import pytz
 
@@ -15,6 +16,8 @@ from src.models import DashboardReport, MarketItem, WeatherData
 
 def format_percentage(pct: float) -> str:
     """Format percentage with +/- sign and intelligent decimal trimming (e.g. +0.45%, +0.3%, -0.22%)."""
+    if not math.isfinite(pct):
+        pct = 0.0
     pct_str = f"{pct:+.2f}%"
     if pct_str.endswith("0%") and not pct_str.endswith(".00%"):
         pct_str = pct_str[:-2] + "%"
@@ -24,16 +27,14 @@ def format_percentage(pct: float) -> str:
 def format_market_item(item: MarketItem) -> str:
     """Format a single market item line or unavailable state."""
     title = f"{item.flag} {item.name}".strip()
-    if not item.is_available:
+    if not item.is_available or item.current is None or not math.isfinite(item.current):
         return f"{title}\nData unavailable"
 
     # Format numeric value
-    if item.show_raw_int and item.current is not None:
+    if item.show_raw_int:
         val_str = f"{int(round(item.current)):,}"
-    elif item.current is not None:
-        val_str = f"{item.current:,.{item.decimals}f}"
     else:
-        return f"{title}\nData unavailable"
+        val_str = f"{item.current:,.{item.decimals}f}"
 
     unit_str = item.unit
     if unit_str and not unit_str.startswith(("/", " ")):
@@ -47,7 +48,9 @@ def format_market_item(item: MarketItem) -> str:
 
 def format_weather_section(weather: Optional[WeatherData], location_override: str = "Norwood, MA") -> str:
     """Format the weather section."""
-    if weather is None:
+    if weather is None or not all(
+        math.isfinite(v) for v in (weather.temperature, weather.high, weather.low)
+    ):
         return "🌤 Weather\nData unavailable"
 
     lines = [

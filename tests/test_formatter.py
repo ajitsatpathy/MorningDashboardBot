@@ -83,6 +83,34 @@ def test_format_market_item_unavailable():
     assert format_market_item(broken) == "🇮🇳 Sensex\nData unavailable"
 
 
+def test_format_market_item_nan_values():
+    """Test market item with NaN or infinite floats degrades gracefully instead of crashing."""
+    sp500_nan = MarketItem(
+        name="S&P 500",
+        symbol="^GSPC",
+        flag="🇺🇸",
+        current=float("nan"),
+        change=float("nan"),
+        percent_change=float("nan"),
+        show_raw_int=True,
+    )
+    assert sp500_nan.is_available is False
+    assert format_market_item(sp500_nan) == "🇺🇸 S&P 500\nData unavailable"
+    assert format_percentage(float("nan")) == "+0.00%"
+
+
+def test_format_weather_nan_unavailable():
+    """Test weather section gracefully handles NaN temperature values."""
+    weather_nan = WeatherData(
+        location="Norwood, MA",
+        temperature=float("nan"),
+        high=52.0,
+        low=30.0,
+        condition="Overcast",
+    )
+    assert format_weather_section(weather_nan) == "🌤 Weather\nData unavailable"
+
+
 def test_format_weather_section():
     """Test weather section rendering."""
     weather = WeatherData(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Optional
 from pydantic import BaseModel, Field
 
@@ -67,7 +68,12 @@ class MarketItem(BaseModel):
     @property
     def is_available(self) -> bool:
         """Check if market data was successfully retrieved."""
-        return self.current is not None and self.percent_change is not None
+        return (
+            self.current is not None
+            and self.percent_change is not None
+            and math.isfinite(self.current)
+            and math.isfinite(self.percent_change)
+        )
 
 
 class DashboardReport(BaseModel):
